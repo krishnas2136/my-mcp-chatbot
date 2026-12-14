@@ -1,18 +1,103 @@
 import os
 import asyncio
-from pathlib import Path
-from flask import Flask, request, jsonify, send_file
+from flask import Flask, request, jsonify, Response
 from google import genai
 from mcp import ClientSession
 from mcp.client.sse import sse_client
 
 app = Flask(__name__)
 
-# Finding the root folder and setting the path for index.html
-BASE_DIR = Path(__file__).resolve().parent.parent
+HTML_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal AI Assistant (MCP Connected)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; height: 100vh; }
+    .chat-container { width: 100%; max-width: 720px; height: 90vh; background: #1e293b; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.4); border: 1px solid #334155; }
+    .chat-header { background: #0f2942; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    .chat-header h1 { font-size: 1.1rem; font-weight: 600; color: #ffffff; }
+    .status-badge { font-size: 0.75rem; background: #0284c7; color: #fff; padding: 4px 10px; border-radius: 20px; font-weight: 600; }
+    .chat-box { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+    .message { max-width: 80%; padding: 12px 16px; border-radius: 12px; line-height: 1.5; font-size: 0.95rem; white-space: pre-wrap; }
+    .user-msg { background: #0284c7; color: #ffffff; align-self: flex-end; border-bottom-right-radius: 2px; }
+    .bot-msg { background: #334155; color: #f1f5f9; align-self: flex-start; border-bottom-left-radius: 2px; }
+    .source-tag { display: block; font-size: 0.72rem; color: #38bdf8; margin-top: 6px; font-weight: 600; }
+    .input-area { display: flex; padding: 14px; background: #0f172a; border-top: 1px solid #334155; gap: 10px; }
+    input[type="text"] { flex: 1; padding: 12px 15px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 0.95rem; outline: none; }
+    input[type="text"]:focus { border-color: #38bdf8; }
+    button { background: #0284c7; color: #fff; border: none; padding: 0 20px; border-radius: 8px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    button:hover { background: #0369a1; }
+    button:disabled { background: #475569; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="chat-container">
+    <div class="chat-header">
+      <h1>My Personal AI Bot</h1>
+      <span class="status-badge">Gemini + MCP Ready</span>
+    </div>
+    <div class="chat-box" id="chatBox">
+      <div class="message bot-msg">Hello! Main aapka personal AI assistant hoon. Mujhse koi bhi general baat karein ya apne local MCP folder ki files ke baare mein poochein!</div>
+    </div>
+    <div class="input-area">
+      <input type="text" id="userInput" placeholder="Type your message here..." onkeypress="if(event.key==='Enter') sendMessage()" />
+      <button id="sendBtn" onclick="sendMessage()">Send</button>
+    </div>
+  </div>
+  <script>
+    const chatBox = document.getElementById("chatBox");
+    const userInput = document.getElementById("userInput");
+    const sendBtn = document.getElementById("sendBtn");
+
+    function appendMessage(text, sender, sourceInfo = "") {
+      const msgDiv = document.createElement("div");
+      msgDiv.className = `message ${sender === "user" ? "user-msg" : "bot-msg"}`;
+      msgDiv.textContent = text;
+      if (sourceInfo) {
+        const tag = document.createElement("span");
+        tag.className = "source-tag";
+        tag.textContent = sourceInfo;
+        msgDiv.appendChild(tag);
+      }
+      chatBox.appendChild(msgDiv);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const text = userInput.value.trim();
+      if (!text) return;
+      appendMessage(text, "user");
+      userInput.value = "";
+      sendBtn.disabled = true;
+      sendBtn.textContent = "...";
+
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text })
+        });
+        const data = await response.json();
+        if (data.error) {
+          appendMessage("Error: " + data.error, "bot");
+        } else {
+          appendMessage(data.reply, "bot", data.source);
+        }
+      } catch (err) {
+        appendMessage("Network error: Server se connect nahi ho paya.", "bot");
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Send";
+      }
+    }
+  </script>
+</body>
+</html>"""
 
 async def fetch_from_mcp(query: str, mcp_url: str) -> str:
-    """Connects to the tunneled MCP server and searches local files."""
     async with sse_client(mcp_url) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -23,7 +108,7 @@ async def fetch_from_mcp(query: str, mcp_url: str) -> str:
 
 @app.route("/", methods=["GET"])
 def home():
-    return send_file(BASE_DIR / "index.html")
+    return Response(HTML_PAGE, mimetype="text/html")
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
