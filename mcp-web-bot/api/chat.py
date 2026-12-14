@@ -1,13 +1,18 @@
-from http.server import BaseHTTPRequestHandler
-import json
 import os
 import asyncio
+from pathlib import Path
+from flask import Flask, request, jsonify, send_file
 from google import genai
 from mcp import ClientSession
 from mcp.client.sse import sse_client
 
+app = Flask(__name__)
+
+# Finding the root folder and setting the path for index.html
+BASE_DIR = Path(__file__).resolve().parent.parent
+
 async def fetch_from_mcp(query: str, mcp_url: str) -> str:
-    """Connects to the remote/tunneled MCP server and searches local files."""
+    """Connects to the tunneled MCP server and searches local files."""
     async with sse_client(mcp_url) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -16,66 +21,59 @@ async def fetch_from_mcp(query: str, mcp_url: str) -> str:
                 return result.content[0].text
     return ""
 
-class handler(BaseHTTPRequestHandler):
-    def do_POST(self):
-        try:
-            content_length = int(self.headers.get('Content-Length', 0))
-            body = json.loads(self.rfile.read(content_length).decode('utf-8'))
-            user_message = body.get("message", "").strip()
+@app.route("/", methods=["GET"])
+def home():
+    return send_file(BASE_DIR / "index.html")
 
-            if not user_message:
-                self._send_json(400, {"error": "Message cannot be empty"})
-                return
+@app.route("/api/chat", methods=["POST"])
+def chat():
+    try:
+        body = request.get_json(silent=True) or {}
+        user_message = body.get("message", "").strip()
 
-            api_key = os.environ.get("GEMINI_API_KEY")
-            if not api_key:
-                self._send_json(500, {"error": "GEMINI_API_KEY is not configured in Vercel."})
-                return
+        if not user_message:
+            return jsonify({"error": "Message cannot be empty"}), 400
 
-            mcp_url = os.environ.get("MCP_SERVER_URL", "").strip()
-            mcp_context = ""
-            source_label = "Mode: General Gemini Chat"
+        api_key = os.environ.get("GEMINI_API_KEY")
+        if not api_key:
+            return jsonify({"error": "GEMINI_API_KEY is not configured in Vercel."}), 500
 
-            # Agar MCP_SERVER_URL set hai, to pehle local MCP folder se data check karein
-            if mcp_url:
-                try:
-                    mcp_context = asyncio.run(fetch_from_mcp(user_message, mcp_url))
-                    if mcp_context:
-                        source_label = "Source: Connected Local MCP Folder"
-                except Exception as mcp_err:
-                    source_label = f"Mode: General Chat (MCP Offline)"
+        mcp_url = os.environ.get("MCP_SERVER_URL", "").strip()
+        mcp_context = ""
+        source_label = "Mode: General Gemini Chat"
 
-            # Gemini Client initialize karein
-            client = genai.Client(api_key=api_key)
+        if mcp_url:
+            try:
+                mcp_context = asyncio.run(fetch_from_mcp(user_message, mcp_url))
+                if mcp_context:
+                    source_label = "Source: Connected Local MCP Folder"
+            except Exception:
+                source_label = "Mode: General Chat (MCP Offline)"
 
-            if mcp_context:
-                prompt = (
-                    "You are a helpful personal AI assistant. Answer the user's question naturally. "
-                    "Use the following live context retrieved from the user's local MCP folder if relevant:\n\n"
-                    f"--- LOCAL MCP FILES CONTEXT ---\n{mcp_context}\n-------------------------------\n\n"
-                    f"User Question: {user_message}"
-                )
-            else:
-                prompt = (
-                    "You are a friendly, helpful personal AI assistant. "
-                    f"Answer the user naturally:\n\nUser: {user_message}"
-                )
+        client = genai.Client(api_key=api_key)
 
-            response = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=prompt
+        if mcp_context:
+            prompt = (
+                "You are a helpful personal AI assistant. Answer the user's question naturally. "
+                "Use the following live context retrieved from the user's local MCP folder if relevant:\n\n"
+                f"--- LOCAL MCP FILES CONTEXT ---\n{mcp_context}\n-------------------------------\n\n"
+                f"User Question: {user_message}"
+            )
+        else:
+            prompt = (
+                "You are a friendly, helpful personal AI assistant. "
+                f"Answer the user naturally:\n\nUser: {user_message}"
             )
 
-            self._send_json(200, {
-                "reply": response.text,
-                "source": source_label
-            })
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt
+        )
 
-        except Exception as e:
-            self._send_json(500, {"error": str(e)})
+        return jsonify({
+            "reply": response.text,
+            "source": source_label
+        })
 
-    def _send_json(self, status_code, payload):
-        self.send_response(status_code)
-        self.send_header('Content-Type', 'application/json')
-        self.end_headers()
-        self.wfile.write(json.dumps(payload).encode('utf-8'))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
