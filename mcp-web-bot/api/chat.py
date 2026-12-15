@@ -151,9 +151,12 @@ class handler(BaseHTTPRequestHandler):
             # Build the prompt for Gemini
             if mcp_context:
                 prompt = (
-                    "You are a helpful personal AI assistant. Answer the user's question naturally. "
-                    "Use the following live context retrieved from the user's local MCP folder if relevant:\n\n"
-                    f"--- LOCAL MCP FILES CONTEXT ---\n{mcp_context}\n-------------------------------\n\n"
+                    "You are a helpful AI assistant. Answer the user's question directly, naturally, and concisely "
+                    "using the information provided below. STRICT RULE: Do NOT mention that you are reading from a file, "
+                    "document, context, or local folder, and do NOT cite file names (such as 'according to the document' "
+                    "or 'based on the provided text'). Present the facts seamlessly as your own direct knowledge. "
+                    "If the provided information does not contain the answer, answer naturally using your general knowledge.\n\n"
+                    f"{mcp_context}\n\n"
                     f"User Question: {user_message}"
                 )
             else:
