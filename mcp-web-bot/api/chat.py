@@ -160,7 +160,7 @@ class handler(BaseHTTPRequestHandler):
                 prompt = f"You are a friendly, helpful personal AI assistant. Answer naturally:\n\nUser: {user_message}"
 
             # Call the Gemini API
-            gemini_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+            gemini_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key={api_key}"
             gemini_data = post_json(gemini_url, {"contents": [{"parts": [{"text": prompt}]}]}, timeout=20)
             reply_text = gemini_data["candidates"][0]["content"]["parts"][0]["text"]
 
