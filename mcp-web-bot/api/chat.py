@@ -95,12 +95,15 @@ HTML_PAGE = """<!DOCTYPE html>
 </html>"""
 
 def post_json(url: str, payload: dict, timeout: int = 15) -> dict:
-    # Send a POST request with JSON payload using Python's built-in library
+    # Send a POST request with JSON payload and bypass ngrok free browser warning
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "true"
+        },
         method="POST"
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
