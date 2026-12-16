@@ -144,7 +144,7 @@ class handler(BaseHTTPRequestHandler):
             # Check if an external MCP server URL is configured
             if mcp_url:
                 try:
-                    mcp_data = post_json(mcp_url, {"keyword": user_message}, timeout=12)
+                    mcp_data = post_json(mcp_url, {"keyword": user_message}, timeout=25)
                     mcp_context = mcp_data.get("result", "")
                     if mcp_context:
                         source_label = "Source: Connected Local MCP Folder"
