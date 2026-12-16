@@ -144,12 +144,14 @@ class handler(BaseHTTPRequestHandler):
             # Check if an external MCP server URL is configured
             if mcp_url:
                 try:
-                    mcp_data = post_json(mcp_url, {"keyword": user_message}, timeout=8)
+                    mcp_data = post_json(mcp_url, {"keyword": user_message}, timeout=12)
                     mcp_context = mcp_data.get("result", "")
                     if mcp_context:
                         source_label = "Source: Connected Local MCP Folder"
-                except Exception:
-                    source_label = "Mode: General Chat (MCP Offline)"
+                    else:
+                        source_label = "Mode: Connected (No matching text found in files)"
+                except Exception as mcp_err:
+                    source_label = f"Mode: General Chat (MCP Error: {str(mcp_err)})"
 
             # Build the prompt for Gemini
             if mcp_context:
