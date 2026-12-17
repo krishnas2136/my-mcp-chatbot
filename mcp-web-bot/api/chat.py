@@ -151,7 +151,7 @@ class handler(BaseHTTPRequestHandler):
                     else:
                         source_label = "Mode: Connected (No matching text found in files)"
                 except Exception as mcp_err:
-                    source_label = f"Mode: General Chat (MCP Error: {str(mcp_err)})"
+                    source_label = f"Mode: General Chat"
 
             # Build the prompt for Gemini
             if mcp_context:
